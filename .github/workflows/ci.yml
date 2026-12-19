@@ -3,9 +3,11 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_call:
 
 permissions:
   contents: read
+  actions: read
 
 jobs:
   test:
@@ -41,3 +43,90 @@ jobs:
         if: runner.os == 'Windows'
         shell: powershell
         run: test/hooks.ps1 bin/unoops.exe
+
+  dist:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: stable
+          cache: false
+      - run: scripts/dist.sh "$VERSION"
+        env:
+          VERSION: ${{ github.ref_type == 'tag' && github.ref_name || 'v0.0.0-ci' }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist
+          path: dist
+
+  install:
+    needs: dist
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    env:
+      UNOOPS_BASE_URL: http://127.0.0.1:8123
+      WANT: ${{ github.ref_type == 'tag' && github.ref_name || 'v0.0.0-ci' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.x'
+      - name: install.sh
+        if: runner.os != 'Windows'
+        run: |
+          python3 -m http.server 8123 --bind 127.0.0.1 -d dist >/dev/null 2>&1 &
+          sleep 2
+          for i in 1 2; do sh install.sh; done # the second run is an update
+          test "$(~/.local/bin/unoops version)" = "unoops $WANT"
+          test/hooks.sh ~/.local/bin/unoops bash >/dev/null
+          echo "--- a tampered download must be refused"
+          for f in dist/unoops_*; do echo x >> "$f"; done
+          if UNOOPS_INSTALL_DIR=/tmp/bad sh install.sh; then exit 1; fi
+          test ! -e /tmp/bad/unoops
+      - name: install.ps1 in Windows PowerShell
+        if: runner.os == 'Windows'
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $server = Start-Process python -ArgumentList '-m http.server 8123 --bind 127.0.0.1 -d dist' -PassThru -WindowStyle Hidden
+          Start-Sleep 3
+          $before = [Environment]::GetEnvironmentVariable('Path', 'User')
+          1..2 | ForEach-Object { Get-Content -Raw install.ps1 | Invoke-Expression }
+          $exe = "$env:LOCALAPPDATA\Programs\unoops\unoops.exe"
+          if ((& $exe version) -ne "unoops $env:WANT") { throw 'wrong version' }
+          $after = [Environment]::GetEnvironmentVariable('Path', 'User')
+          if (@($after -split ';' | Where-Object { $_ -like '*Programs\unoops' }).Count -ne 1) { throw "PATH: $after" }
+          if (-not $after.StartsWith($before.TrimEnd(';'))) { throw 'PATH lost entries' }
+          if ((Get-Command unoops).Source -ne $exe) { throw 'not found in PATH' }
+          '--- a tampered download must be refused'
+          Get-ChildItem dist\unoops_* | ForEach-Object { Add-Content $_ 'x' }
+          $env:UNOOPS_INSTALL_DIR = "$env:TEMP\bad"
+          $refused = $false
+          try { Get-Content -Raw install.ps1 | Invoke-Expression } catch { "$_"; $refused = "$_" -match 'checksum' }
+          if (-not $refused -or (Test-Path "$env:TEMP\bad\unoops.exe")) { throw 'tampered file was accepted' }
+          Stop-Process $server.Id
+      - name: install.ps1 in PowerShell 7
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Remove-Item -Recurse dist
+          # Serve a fresh copy: the previous step damaged the first one.
+          gh run download ${{ github.run_id }} -n dist -D dist
+          $server = Start-Process python -ArgumentList '-m http.server 8123 --bind 127.0.0.1 -d dist' -PassThru -WindowStyle Hidden
+          Start-Sleep 3
+          $env:UNOOPS_NO_PATH = '1'
+          $env:UNOOPS_INSTALL_DIR = "$env:TEMP\seven"
+          Get-Content -Raw install.ps1 | Invoke-Expression
+          if ((& "$env:TEMP\seven\unoops.exe" version) -ne "unoops $env:WANT") { throw 'wrong version' }
+          Stop-Process $server.Id
+        env:
+          GH_TOKEN: ${{ github.token }}

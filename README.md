@@ -25,11 +25,19 @@ Restore 4 paths? [y/N] y
 
 ## Install
 
-With [Go](https://go.dev/dl/) 1.25 or newer:
+macOS and Linux:
 
 ```sh
-go install github.com/andrewcb22/unoops@latest
+curl -fsSL https://raw.githubusercontent.com/andrewcb22/unoops/main/install.sh | sh
 ```
+
+Windows, in PowerShell:
+
+```powershell
+irm https://raw.githubusercontent.com/andrewcb22/unoops/main/install.ps1 | iex
+```
+
+Both check the download against its published SHA-256 and install for your user only, without administrator rights. You can also get the files from [Releases](https://github.com/andrewcb22/unoops/releases), or use `go install github.com/andrewcb22/unoops@latest` (Go 1.25+).
 
 Then add one line to your shell's startup file and open a new terminal:
 
@@ -38,6 +46,10 @@ Then add one line to your shell's startup file and open a new terminal:
 | Bash | `~/.bashrc` | `eval "$(unoops init bash)"` |
 | Zsh | `~/.zshrc` | `eval "$(unoops init zsh)"` |
 | PowerShell | `$PROFILE` | `Invoke-Expression (& unoops init powershell \| Out-String)` |
+
+On Windows, if `$PROFILE` doesn't load because scripts are disabled, run `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`.
+
+To uninstall, remove that line and delete the program and the [history folder](#privacy).
 
 ### AI agents
 
