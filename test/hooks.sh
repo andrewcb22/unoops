@@ -27,6 +27,10 @@ cat photos/3.jpg .env
  rm .env
 "$exe" -y
 test -e .env && echo "check: hidden command undone"
+ls
+ ls; rm photos/2.jpg
+"$exe" -y
+test -e photos/2.jpg && echo "check: harmless-looking start undone"
 false
 echo "check: status=\$?"
 echo hi > new.txt; mkdir k && mv photos k/
@@ -45,8 +49,9 @@ else
   out=$(bash --rcfile "$tmp/rc" -i <"$tmp/in" 2>&1) || true
 fi
 echo "$out"
-for want in "deleted" "hidden command undone" "status=1" "compound undone" "redone"; do
+for want in "deleted" "hidden command undone" "harmless-looking start undone" "status=1" "compound undone" "redone"; do
   grep -q "^check: $want\|> check: $want" <<<"$out" || { echo "FAILED in $sh: $want"; exit 1; }
 done
-grep -q "^img3" <<<"$out" && grep -q "^SECRET=1" <<<"$out" || { echo "FAILED in $sh: contents"; exit 1; }
+if grep -qE '#[0-9]+ .*(rm \.env|rm photos/2)' <<<"$out"; then echo "FAILED in $sh: hidden text was logged"; exit 1; fi
+grep -qE "^(> )?img3" <<<"$out" && grep -qE "^(> )?SECRET=1" <<<"$out" || { echo "FAILED in $sh: contents"; exit 1; }
 echo "$sh: all good"

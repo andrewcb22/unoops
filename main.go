@@ -189,7 +189,7 @@ func begin(cwd, cmd string, limit time.Duration) (*vault.Vault, int) {
 		return nil, 0
 	}
 	if strings.HasPrefix(cmd, " ") {
-		cmd = "(hidden: started with a space)"
+		cmd = "(not shown: kept out of the shell history)"
 	}
 	ctx := context.Background()
 	if limit > 0 {
