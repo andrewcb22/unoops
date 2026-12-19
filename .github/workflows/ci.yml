@@ -1,0 +1,43 @@
+name: ci
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: stable
+          cache: false
+      - run: go vet ./...
+      - run: go test -race ./...
+        if: runner.os != 'Windows'
+      - run: go test ./...
+        if: runner.os == 'Windows'
+      - run: go build -o bin/ .
+      - name: bash hook
+        if: runner.os != 'Windows'
+        run: test/hooks.sh bin/unoops bash
+      - name: zsh hook
+        if: runner.os != 'Windows'
+        run: |
+          command -v zsh || { sudo apt-get update && sudo apt-get install -y zsh; }
+          test/hooks.sh bin/unoops zsh
+      - name: PowerShell 7 hook
+        shell: pwsh
+        run: test/hooks.ps1 (Get-Item bin/unoops*).FullName
+      - name: Windows PowerShell hook
+        if: runner.os == 'Windows'
+        shell: powershell
+        run: test/hooks.ps1 bin/unoops.exe
