@@ -53,5 +53,5 @@ for want in "deleted" "hidden command undone" "harmless-looking start undone" "s
   grep -q "^check: $want\|> check: $want" <<<"$out" || { echo "FAILED in $sh: $want"; exit 1; }
 done
 if grep -qE '#[0-9]+ .*(rm \.env|rm photos/2)' <<<"$out"; then echo "FAILED in $sh: hidden text was logged"; exit 1; fi
-grep -qE "^(> )?img3" <<<"$out" && grep -qE "^(> )?SECRET=1" <<<"$out" || { echo "FAILED in $sh: contents"; exit 1; }
+grep -qE "(^|> )img3" <<<"$out" && grep -qE "(^|> )SECRET=1" <<<"$out" || { echo "FAILED in $sh: contents"; exit 1; }
 echo "$sh: all good"
